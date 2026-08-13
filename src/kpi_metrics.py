@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pandas as pd
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROCESSED_PATH = PROJECT_ROOT / "data" / "processed" / "child_welfare_cases_clean.csv"
 KPI_JSON_PATH = PROJECT_ROOT / "data" / "processed" / "kpi_summary.json"
@@ -19,7 +18,7 @@ def pct(series: pd.Series) -> float:
 
 
 def calculate_kpis(df: pd.DataFrame) -> dict[str, object]:
-    total_cases = int(len(df))
+    total_cases = len(df)
     high_risk_mask = df["risk_level"].isin(["High", "Critical"])
     completed_follow_up_mask = df["follow_up_status"].eq("Completed")
     closed_mask = df["case_status"].eq("Closed")
@@ -29,11 +28,19 @@ def calculate_kpis(df: pd.DataFrame) -> dict[str, object]:
         "cases_by_state": df["state"].value_counts().sort_index().to_dict(),
         "cases_by_referral_source": df["referral_source"].value_counts().to_dict(),
         "high_risk_case_percentage": pct(high_risk_mask),
-        "average_days_to_first_contact": round(float(df["days_to_first_contact"].mean()), 2),
+        "average_days_to_first_contact": round(
+            float(df["days_to_first_contact"].mean()), 2
+        ),
         "follow_up_completion_rate": pct(completed_follow_up_mask),
         "service_utilization_by_type": df["service_provided"].value_counts().to_dict(),
-        "outcome_category_distribution": df["outcome_category"].value_counts(normalize=True).mul(100).round(2).to_dict(),
-        "support_amount_distribution_by_state": df.groupby("state")["support_amount_inr"]
+        "outcome_category_distribution": df["outcome_category"]
+        .value_counts(normalize=True)
+        .mul(100)
+        .round(2)
+        .to_dict(),
+        "support_amount_distribution_by_state": df.groupby("state")[
+            "support_amount_inr"
+        ]
         .agg(["count", "mean", "median", "min", "max"])
         .round(2)
         .to_dict(orient="index"),
@@ -47,9 +54,18 @@ def calculate_kpis(df: pd.DataFrame) -> dict[str, object]:
 def flatten_kpis(kpis: dict[str, object]) -> pd.DataFrame:
     rows = [
         {"metric": "Total cases", "value": kpis["total_cases"]},
-        {"metric": "High-risk case percentage", "value": f"{kpis['high_risk_case_percentage']}%"},
-        {"metric": "Average days to first contact", "value": kpis["average_days_to_first_contact"]},
-        {"metric": "Follow-up completion rate", "value": f"{kpis['follow_up_completion_rate']}%"},
+        {
+            "metric": "High-risk case percentage",
+            "value": f"{kpis['high_risk_case_percentage']}%",
+        },
+        {
+            "metric": "Average days to first contact",
+            "value": kpis["average_days_to_first_contact"],
+        },
+        {
+            "metric": "Follow-up completion rate",
+            "value": f"{kpis['follow_up_completion_rate']}%",
+        },
         {"metric": "Overall closure rate", "value": f"{kpis['overall_closure_rate']}%"},
     ]
     return pd.DataFrame(rows)
