@@ -10,7 +10,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RAW_PATH = PROJECT_ROOT / "data" / "raw" / "synthetic_child_welfare_cases_raw.csv"
 
@@ -73,7 +72,15 @@ SERVICES = [
 ]
 FOLLOW_UP_STATUSES = ["Completed", "Pending", "In Progress", "Unable to Contact"]
 CASE_STATUSES = ["Open", "Closed", "Referred", "Escalated"]
-STATUS_VARIANTS = ["open", "OPEN", "closed", "Closed ", "reffered", "Escalate", "In-progress"]
+STATUS_VARIANTS = [
+    "open",
+    "OPEN",
+    "closed",
+    "Closed ",
+    "reffered",
+    "Escalate",
+    "In-progress",
+]
 OUTCOMES = [
     "Stabilized",
     "Improved Access to Services",
@@ -83,8 +90,12 @@ OUTCOMES = [
 ]
 
 
-def weighted_choice(values: list[str], probabilities: list[float], size: int) -> np.ndarray:
-    return RNG.choice(values, size=size, p=np.array(probabilities) / np.sum(probabilities))
+def weighted_choice(
+    values: list[str], probabilities: list[float], size: int
+) -> np.ndarray:
+    return RNG.choice(
+        values, size=size, p=np.array(probabilities) / np.sum(probabilities)
+    )
 
 
 def generate_records(n: int = 10_000) -> pd.DataFrame:
@@ -130,15 +141,23 @@ def generate_records(n: int = 10_000) -> pd.DataFrame:
                 REFERRAL_SOURCES, [0.20, 0.18, 0.17, 0.12, 0.11, 0.14, 0.08], n
             ),
             "child_age_group": weighted_choice(AGE_GROUPS, [0.20, 0.27, 0.29, 0.24], n),
-            "case_type": weighted_choice(CASE_TYPES, [0.21, 0.18, 0.20, 0.12, 0.16, 0.13], n),
+            "case_type": weighted_choice(
+                CASE_TYPES, [0.21, 0.18, 0.20, 0.12, 0.16, 0.13], n
+            ),
             "risk_level": risk,
             "outreach_attempts": RNG.poisson(lam=2.2, size=n) + 1,
-            "service_provided": weighted_choice(SERVICES, [0.18, 0.15, 0.16, 0.14, 0.09, 0.08, 0.13, 0.07], n),
-            "follow_up_status": weighted_choice(FOLLOW_UP_STATUSES, [0.58, 0.17, 0.19, 0.06], n),
+            "service_provided": weighted_choice(
+                SERVICES, [0.18, 0.15, 0.16, 0.14, 0.09, 0.08, 0.13, 0.07], n
+            ),
+            "follow_up_status": weighted_choice(
+                FOLLOW_UP_STATUSES, [0.58, 0.17, 0.19, 0.06], n
+            ),
             "case_status": weighted_choice(CASE_STATUSES, [0.31, 0.49, 0.13, 0.07], n),
             "support_amount_inr": np.round(support_amounts, 0).astype(int),
             "days_to_first_contact": first_contact,
-            "outcome_category": weighted_choice(OUTCOMES, [0.29, 0.24, 0.22, 0.17, 0.08], n),
+            "outcome_category": weighted_choice(
+                OUTCOMES, [0.29, 0.24, 0.22, 0.17, 0.08], n
+            ),
         }
     )
 
@@ -156,7 +175,9 @@ def introduce_quality_issues(df: pd.DataFrame) -> pd.DataFrame:
     dirty.loc[missing_district_idx, "district"] = np.nan
 
     invalid_date_idx = RNG.choice(dirty.index, size=90, replace=False)
-    invalid_values = RNG.choice(["2025-02-30", "not_available", "13/41/2024", ""], size=90)
+    invalid_values = RNG.choice(
+        ["2025-02-30", "not_available", "13/41/2024", ""], size=90
+    )
     dirty.loc[invalid_date_idx, "referral_date"] = invalid_values
 
     outlier_idx = RNG.choice(dirty.index, size=55, replace=False)

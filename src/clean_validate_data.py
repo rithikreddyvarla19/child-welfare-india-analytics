@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RAW_PATH = PROJECT_ROOT / "data" / "raw" / "synthetic_child_welfare_cases_raw.csv"
@@ -19,11 +18,9 @@ STATE_MAP = {
     "telangana": "Telangana",
     "telengana": "Telangana",
     "andhra pradesh": "Andhra Pradesh",
-    "andhra pradesh": "Andhra Pradesh",
     "ap": "Andhra Pradesh",
     "karnataka": "Karnataka",
     "karnatka": "Karnataka",
-    "tamil nadu": "Tamil Nadu",
     "tamil nadu": "Tamil Nadu",
     "tn": "Tamil Nadu",
     "maharashtra": "Maharashtra",
@@ -63,6 +60,16 @@ EXPECTED_STATES = {
     "Rajasthan",
     "Uttar Pradesh",
 }
+REQUIRED_COLUMNS = {
+    "case_id",
+    "district",
+    "state",
+    "referral_date",
+    "case_status",
+    "support_amount_inr",
+    "days_to_first_contact",
+    "outreach_attempts",
+}
 
 
 def normalize_text(value: object) -> str:
@@ -80,8 +87,13 @@ def issue_record(issue: str, before: int, after: int, action: str) -> dict[str, 
     }
 
 
-def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, object]], dict[str, object]]:
+def clean_data(
+    df: pd.DataFrame,
+) -> tuple[pd.DataFrame, list[dict[str, object]], dict[str, object]]:
     quality_issues: list[dict[str, object]] = []
+    missing = sorted(REQUIRED_COLUMNS - set(df.columns))
+    if missing:
+        raise ValueError(f"missing required columns: {', '.join(missing)}")
     cleaned = df.copy()
     initial_rows = len(cleaned)
 
@@ -97,8 +109,13 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, object]],
         )
     )
 
-    missing_district_before = cleaned["district"].isna().sum() + (cleaned["district"].astype(str).str.strip() == "").sum()
-    cleaned["district"] = cleaned["district"].fillna("Unknown District").replace("", "Unknown District")
+    missing_district_before = (
+        cleaned["district"].isna().sum()
+        + (cleaned["district"].astype(str).str.strip() == "").sum()
+    )
+    cleaned["district"] = (
+        cleaned["district"].fillna("Unknown District").replace("", "Unknown District")
+    )
     missing_district_after = (cleaned["district"] == "Unknown District").sum()
     quality_issues.append(
         issue_record(
@@ -109,10 +126,21 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, object]],
         )
     )
 
-    state_before = cleaned["state"].map(
-        lambda value: STATE_MAP.get(normalize_text(value).lower(), normalize_text(value)) != normalize_text(value)
-    ).sum()
-    cleaned["state"] = cleaned["state"].map(lambda value: STATE_MAP.get(normalize_text(value).lower(), normalize_text(value)))
+    state_before = (
+        cleaned["state"]
+        .map(
+            lambda value: (
+                STATE_MAP.get(normalize_text(value).lower(), normalize_text(value))
+                != normalize_text(value)
+            )
+        )
+        .sum()
+    )
+    cleaned["state"] = cleaned["state"].map(
+        lambda value: STATE_MAP.get(
+            normalize_text(value).lower(), normalize_text(value)
+        )
+    )
     state_after = (~cleaned["state"].isin(EXPECTED_STATES)).sum()
     quality_issues.append(
         issue_record(
@@ -123,7 +151,9 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, object]],
         )
     )
 
-    parsed_dates = pd.to_datetime(cleaned["referral_date"], errors="coerce", format="mixed")
+    parsed_dates = pd.to_datetime(
+        cleaned["referral_date"], errors="coerce", format="mixed"
+    )
     invalid_dates_before = parsed_dates.isna().sum()
     cleaned["referral_date"] = parsed_dates
     cleaned = cleaned.dropna(subset=["referral_date"])
@@ -137,13 +167,26 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, object]],
         )
     )
 
-    status_before = cleaned["case_status"].map(
-        lambda value: STATUS_MAP.get(normalize_text(value).lower(), normalize_text(value).title()) != normalize_text(value)
-    ).sum()
-    cleaned["case_status"] = cleaned["case_status"].map(
-        lambda value: STATUS_MAP.get(normalize_text(value).lower(), normalize_text(value).title())
+    status_before = (
+        cleaned["case_status"]
+        .map(
+            lambda value: (
+                STATUS_MAP.get(
+                    normalize_text(value).lower(), normalize_text(value).title()
+                )
+                != normalize_text(value)
+            )
+        )
+        .sum()
     )
-    status_after = (~cleaned["case_status"].isin(["Open", "Closed", "Referred", "Escalated"])).sum()
+    cleaned["case_status"] = cleaned["case_status"].map(
+        lambda value: STATUS_MAP.get(
+            normalize_text(value).lower(), normalize_text(value).title()
+        )
+    )
+    status_after = (
+        ~cleaned["case_status"].isin(["Open", "Closed", "Referred", "Escalated"])
+    ).sum()
     quality_issues.append(
         issue_record(
             "Inconsistent case status labels",
@@ -153,12 +196,19 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, object]],
         )
     )
 
-    amount = pd.to_numeric(cleaned["support_amount_inr"], errors="coerce")
+    amount = pd.to_numeric(cleaned["support_amount_inr"], errors="coerce").map(
+        lambda value: value if pd.notna(value) and math.isfinite(value) else 0
+    )
     outlier_mask = (amount < 0) | (amount > amount.quantile(0.995))
     outliers_before = outlier_mask.sum()
     cap_value = amount[~outlier_mask].quantile(0.99)
-    cleaned["support_amount_inr"] = amount.clip(lower=0, upper=cap_value).round(0).astype(int)
-    outliers_after = ((cleaned["support_amount_inr"] < 0) | (cleaned["support_amount_inr"] > cap_value)).sum()
+    cleaned["support_amount_inr"] = (
+        amount.clip(lower=0, upper=cap_value).round(0).astype(int)
+    )
+    outliers_after = (
+        (cleaned["support_amount_inr"] < 0)
+        | (cleaned["support_amount_inr"] > cap_value)
+    ).sum()
     quality_issues.append(
         issue_record(
             "Outlier support amounts",
@@ -168,15 +218,23 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, object]],
         )
     )
 
-    cleaned["days_to_first_contact"] = pd.to_numeric(cleaned["days_to_first_contact"], errors="coerce")
-    cleaned["days_to_first_contact"] = cleaned["days_to_first_contact"].clip(lower=0, upper=60)
-    cleaned["outreach_attempts"] = pd.to_numeric(cleaned["outreach_attempts"], errors="coerce").fillna(0).astype(int)
+    cleaned["days_to_first_contact"] = pd.to_numeric(
+        cleaned["days_to_first_contact"], errors="coerce"
+    )
+    cleaned["days_to_first_contact"] = cleaned["days_to_first_contact"].clip(
+        lower=0, upper=60
+    )
+    cleaned["outreach_attempts"] = (
+        pd.to_numeric(cleaned["outreach_attempts"], errors="coerce")
+        .fillna(0)
+        .astype(int)
+    )
     cleaned["referral_month"] = cleaned["referral_date"].dt.to_period("M").astype(str)
     cleaned["data_is_synthetic"] = True
 
     summary = {
         "initial_rows": int(initial_rows),
-        "clean_rows": int(len(cleaned)),
+        "clean_rows": len(cleaned),
         "rows_removed": int(initial_rows - len(cleaned)),
         "duplicate_case_ids_removed": int(duplicate_before),
         "invalid_dates_removed": int(invalid_dates_before),
@@ -210,7 +268,9 @@ def main() -> None:
     cleaned.to_csv(PROCESSED_PATH, index=False)
     pd.DataFrame(issues).to_csv(QUALITY_CSV_PATH, index=False)
     QUALITY_JSON_PATH.write_text(
-        json.dumps({"summary": summary, "validation": validation, "issues": issues}, indent=2),
+        json.dumps(
+            {"summary": summary, "validation": validation, "issues": issues}, indent=2
+        ),
         encoding="utf-8",
     )
     print(f"Saved clean dataset with {len(cleaned):,} records to {PROCESSED_PATH}")

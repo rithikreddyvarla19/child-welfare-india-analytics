@@ -2,7 +2,13 @@
 
 ## Project Overview
 
-This portfolio project demonstrates an end-to-end public-sector analytics workflow for child welfare support services across selected Indian states. It uses a fully synthetic dataset of 10,000 case records to show how an analyst can generate controlled test data, identify data quality issues, clean and validate records, calculate operational KPIs, create reporting visuals, and translate findings into stakeholder-ready recommendations.
+This repository analyzes synthetic child-welfare support-service records across selected Indian states. It covers controlled data generation, validation, cleaning, operational KPIs, and reporting outputs.
+
+## Constraints and trade-offs
+
+- The synthetic population is not representative of actual children, services, or regions.
+- Outlier caps are dataset-relative and must be reviewed before use on new data.
+- Pandas requires the full working dataset in memory.
 
 **Important data notice:** All data in this repository is synthetic. It does not contain real child, family, NGO, school, healthcare, police, or government records.
 
